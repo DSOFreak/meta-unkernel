@@ -192,3 +192,11 @@ do_shared_workdir() {
     :
 }
 addtask shared_workdir after do_compile before do_install
+do_compile_kernelmodules() {
+    :
+}
+addtask compile_kernelmodules after do_compile before do_install
+do_bundle_initramfs() {
+    :
+}
+addtask bundle_initramfs after do_install before do_deploy
