@@ -1,0 +1,9 @@
+# kas / BitBake working directories
+/build/
+/bitbake/
+/openembedded-core/
+/meta-yocto/
+/downloads/
+/sstate-cache/
+__pycache__/
+*.pyc

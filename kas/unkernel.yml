@@ -1,0 +1,33 @@
+# The smallest Yocto image on unkernel, as one HTML file for the browser
+header:
+  version: 14
+
+machine: unkernel
+distro: poky
+target: core-image-minimal
+
+repos:
+  meta-unkernel:
+
+  bitbake:
+    url: https://git.openembedded.org/bitbake
+    branch: "2.18"
+    layers:
+      .: disabled
+
+  openembedded-core:
+    url: https://git.openembedded.org/openembedded-core
+    branch: wrynose
+    layers:
+      meta:
+
+  meta-yocto:
+    url: https://git.yoctoproject.org/meta-yocto
+    branch: wrynose
+    layers:
+      meta-poky:
+
+local_conf_header:
+  development-login: |
+    # Development only: allows root login without a password
+    EXTRA_IMAGE_FEATURES ?= "allow-empty-password empty-root-password allow-root-login"

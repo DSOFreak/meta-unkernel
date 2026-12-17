@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Pack a kernel and a root file system into one HTML file that boots them."""
+import argparse
+import base64
+import gzip
+import html
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent.parent / "share" / "unkernel-html"
+
+
+def bundle(modules):
+    """The script of the page with these modules, as one piece of JavaScript."""
+    entry = [f"import {{ start }} from {json.dumps(str(DATA / 'page.ts'))};"]
+    for i, name in enumerate(modules):
+        path = DATA / "modules" / f"{name}.ts"
+        if not path.is_file():
+            sys.exit(f"unkernel-html: no module {name}: {path} does not exist")
+        entry.append(f"import * as m{i} from {json.dumps(str(path))};")
+    entry.append(f"start([{', '.join(f'm{i}' for i in range(len(modules)))}]);")
+    return subprocess.run(
+        [
+            "esbuild", "--bundle", "--minify", "--format=iife", "--target=es2022",
+            "--loader=ts", "--legal-comments=none", "--log-level=warning",
+            f"--alias:unkernel={DATA / 'unkernel'}",
+            f"--alias:xterm={DATA / 'xterm.mjs'}",
+            f"--alias:xterm-fit={DATA / 'addon-fit.mjs'}",
+            '--define:import.meta.url="https://unkernel.invalid/"',
+        ],
+        input="\n".join(entry), stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,
+    ).stdout
+
+
+def inline(text):
+    """Text of a script or style element: it must not end the element."""
+    return re.sub(r"</(script|style)", r"<\\/\1", text, flags=re.I)
+
+
+def packed(path):
+    # mtime=0 keeps the output reproducible
+    return base64.b64encode(gzip.compress(Path(path).read_bytes(), 9, mtime=0)).decode("ascii")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("kernel", help="unkernel.wasm")
+    parser.add_argument("disk", help="image of the root file system")
+    parser.add_argument("output", help="the HTML file to write")
+    parser.add_argument("--title", default="Linux")
+    parser.add_argument("--memory", type=int, default=256, help="of the guest, in MiB")
+    parser.add_argument("--cmdline", default="console=hvc0 root=/dev/wda rw")
+    parser.add_argument("--modules", default="", help="names of page modules, separated by spaces")
+    parser.add_argument("--hint", default="", help="command to suggest while their pane is empty")
+    args = parser.parse_args()
+
+    config = {"memoryMiB": args.memory, "cmdline": args.cmdline, "hint": args.hint}
+    values = {
+        "TITLE": html.escape(args.title),
+        "XTERM_CSS": inline((DATA / "xterm.css").read_text(encoding="utf-8")),
+        "CONFIG": json.dumps(config).replace("<", "\\u003c"),
+        "KERNEL": packed(args.kernel),
+        "DISK": packed(args.disk),
+        "SCRIPT": inline(bundle(args.modules.split())),
+    }
+    page = (DATA / "page.html").read_text(encoding="utf-8")
+    page = re.sub(r"@@(\w+)@@", lambda match: values[match[1]], page)
+    Path(args.output).write_text(page, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
